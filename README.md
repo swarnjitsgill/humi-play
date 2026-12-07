@@ -6,7 +6,7 @@ Godot 4.7.2 Web engine, a small password page, and the game pack in encrypted fo
 (`index.pck.enc`). The game's source code is in a private repository and is not here.
 
 - **Play:** https://swarnjitsgill.github.io/humi-play/ (ask the owner for the password)
-- **Build:** source commit `b590dea81bce` (also shown on the game screen once unlocked).
+- **Build:** source commit `10533d1a4065` (also shown on the game screen once unlocked).
 - **Requirements:** WebGL 2. iPhone / iPad: iOS or iPadOS 15 or newer (Safari 15+). Android:
   recent Chrome. The build is single-threaded, so it needs no special server headers.
 - **Controls:** hold anywhere in the play field to climb, release to glide, slide your finger
