@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">
+		<meta name="robots" content="noindex">
+		<title>Humi Skybound — Combined Playtest</title>
+		<style>
+html, body, #canvas {
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+body {
+	color: white;
+	background-color: #242424;
+	overflow: hidden;
+	touch-action: none;
+}
+
+#canvas {
+	display: block;
+}
+
+#canvas:focus {
+	outline: none;
+}
+
+#status, #status-splash, #status-progress {
+	position: absolute;
+	left: 0;
+	right: 0;
+}
+
+#status, #status-splash {
+	top: 0;
+	bottom: 0;
+}
+
+#status {
+	background-color: #242424;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	align-items: center;
+	visibility: hidden;
+}
+
+#status-splash {
+	max-height: 100%;
+	max-width: 100%;
+	margin: auto;
+}
+
+#status-progress, #status-notice {
+	display: none;
+}
+
+#status-progress {
+	bottom: 10%;
+	width: 50%;
+	margin: 0 auto;
+}
+
+#status-notice {
+	background-color: #5b3943;
+	border-radius: 0.5rem;
+	border: 1px solid #9b3943;
+	color: #e0e0e0;
+	font-family: -apple-system, 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+	line-height: 1.3;
+	margin: 0 2rem;
+	overflow: hidden;
+	padding: 1rem;
+	text-align: center;
+	z-index: 1;
+}
+
+#lock {
+	position: fixed;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	left: 0;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background-color: #242424;
+	touch-action: manipulation;
+	font-family: -apple-system, 'Noto Sans', 'Droid Sans', Arial, sans-serif;
+}
+
+#lock form {
+	width: min(86vw, 22rem);
+	display: flex;
+	flex-direction: column;
+	gap: 0.9rem;
+	text-align: center;
+}
+
+#lock h1 {
+	margin: 0 0 0.4rem;
+	font-size: 1.6rem;
+	font-weight: 600;
+}
+
+#lock p {
+	margin: 0;
+	color: #b8b8b8;
+	font-size: 1rem;
+}
+
+#lock input, #lock button {
+	font: inherit;
+	font-size: 16px; /* 16px or more stops iOS Safari zooming the page on focus */
+	padding: 0.8rem 1rem;
+	border-radius: 0.6rem;
+	border: 1px solid #5a5a5a;
+	box-sizing: border-box;
+	width: 100%;
+	-webkit-appearance: none;
+	appearance: none;
+}
+
+#lock input {
+	background: #1a1a1a;
+	color: white;
+	text-align: center;
+}
+
+#lock button {
+	background: #e8e8e8;
+	color: #111;
+	border-color: #e8e8e8;
+	font-weight: 600;
+}
+
+#lock button:disabled {
+	opacity: 0.6;
+}
+
+#lock-error {
+	min-height: 1.4em;
+	color: #ffb4a8;
+	font-size: 1rem;
+}
+		</style>
+		<link id="-gd-engine-icon" rel="icon" type="image/png" href="../pr-96/index.icon.png" />
+		<link rel="apple-touch-icon" href="../pr-96/index.apple-touch-icon.png"/>
+	</head>
+	<body>
+		<canvas id="canvas">
+			Your browser does not support the canvas tag.
+		</canvas>
+
+		<noscript>
+			Your browser does not support JavaScript.
+		</noscript>
+
+		<div id="lock">
+			<form id="lock-form" autocomplete="off">
+				<h1>Humi Skybound</h1>
+				<p>Combined playtest · b60f840594cb · Enter the test password to play.</p>
+				<input id="lock-password" type="password" name="humi-access" autocomplete="off"
+					autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"
+					aria-label="Password" required>
+				<button id="lock-submit" type="submit">Unlock</button>
+				<div id="lock-error" role="alert" aria-live="assertive"></div>
+			</form>
+		</div>
+
+		<div id="status">
+			<img id="status-splash" src="../pr-96/index.png" alt="" style="max-height:100%;max-width:100%;margin:auto;height:100%;width:100%;object-fit:contain;">
+			<progress id="status-progress"></progress>
+			<div id="status-notice"></div>
+		</div>
+
+		<script src="../pr-96/index.js"></script>
+		<script>
+/* Client-side access gate. The game pack (index.pck.enc) is AES-256-GCM encrypted; the key is
+ * derived in the browser from the typed password with PBKDF2-SHA256. Nothing here contains the
+ * password or a hash of it, and nothing is stored. The engine (index.wasm / index.js) is generic
+ * and is not started until the pack has been decrypted. */
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"../pr-96/index","experimentalVK":false,"fileSizes":{"../pr-96/index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_THREADS_ENABLED = false;
+const engine = new Engine(GODOT_CONFIG);
+
+(function () {
+	const MAGIC = 'HML1';
+	const HEADER = 36; // magic 4, iterations 4 (big endian), salt 16, iv 12
+	const MIN_ITERATIONS = 600000;
+	const MAX_ITERATIONS = 10000000;
+
+	const lock = document.getElementById('lock');
+	const form = document.getElementById('lock-form');
+	const input = document.getElementById('lock-password');
+	const submit = document.getElementById('lock-submit');
+	const errorLine = document.getElementById('lock-error');
+	const statusOverlay = document.getElementById('status');
+	const statusProgress = document.getElementById('status-progress');
+	const statusNotice = document.getElementById('status-notice');
+
+	let initializing = true;
+	let statusMode = '';
+	let busy = false;
+
+	function setStatusMode(mode) {
+		if (statusMode === mode || !initializing) {
+			return;
+		}
+		if (mode === 'hidden') {
+			statusOverlay.remove();
+			initializing = false;
+			return;
+		}
+		statusOverlay.style.visibility = 'visible';
+		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
+		statusMode = mode;
+	}
+
+	function setStatusNotice(text) {
+		while (statusNotice.lastChild) {
+			statusNotice.removeChild(statusNotice.lastChild);
+		}
+		text.split('\n').forEach((line) => {
+			statusNotice.appendChild(document.createTextNode(line));
+			statusNotice.appendChild(document.createElement('br'));
+		});
+	}
+
+	function displayFailureNotice(err) {
+		console.error(err);
+		setStatusNotice(err instanceof Error ? err.message : 'An unknown error occurred.');
+		setStatusMode('notice');
+		initializing = false;
+	}
+
+	function showError(text) {
+		errorLine.textContent = text;
+	}
+
+	function setBusy(on) {
+		busy = on;
+		submit.disabled = on;
+		input.disabled = on;
+		submit.textContent = on ? 'Checking...' : 'Unlock';
+	}
+
+	async function decryptPack(password) {
+		const response = await fetch('index.pck.enc', { cache: 'no-cache' });
+		if (!response.ok) {
+			throw new Error('LOAD');
+		}
+		const data = new Uint8Array(await response.arrayBuffer());
+		if (data.length < HEADER + 16 || String.fromCharCode(...data.subarray(0, 4)) !== MAGIC) {
+			throw new Error('LOAD');
+		}
+		const iterations = new DataView(data.buffer, data.byteOffset + 4, 4).getUint32(0, false);
+		if (iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) {
+			throw new Error('LOAD');
+		}
+		const salt = data.subarray(8, 24);
+		const iv = data.subarray(24, 36);
+		const subtle = window.crypto && window.crypto.subtle;
+		if (!subtle) {
+			throw new Error('CRYPTO');
+		}
+		const material = await subtle.importKey(
+			'raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+		const key = await subtle.deriveKey(
+			{ name: 'PBKDF2', salt: salt, iterations: iterations, hash: 'SHA-256' },
+			material, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+		try {
+			return await subtle.decrypt(
+				{ name: 'AES-GCM', iv: iv, additionalData: data.subarray(0, HEADER) },
+				key, data.subarray(HEADER));
+		} catch (e) {
+			throw new Error('WRONG');
+		}
+	}
+
+	function startEngine(pack) {
+		lock.remove();
+		setStatusMode('progress');
+		engine.config.update({
+			onProgress: function (current, total) {
+				if (current > 0 && total > 0) {
+					statusProgress.value = current;
+					statusProgress.max = total;
+				} else {
+					statusProgress.removeAttribute('value');
+					statusProgress.removeAttribute('max');
+				}
+			},
+		});
+		// Same steps as Engine.startGame(), with the main pack supplied from memory.
+		Promise.all([
+			engine.init('../pr-96/index'),
+			engine.preloadFile(pack, 'index.pck'),
+		]).then(function () {
+			return engine.start({ args: ['--main-pack', 'index.pck'] });
+		}).then(function () {
+			setStatusMode('hidden');
+		}, displayFailureNotice);
+	}
+
+	const missing = Engine.getMissingFeatures({ threads: GODOT_THREADS_ENABLED });
+	if (missing.length !== 0) {
+		lock.remove();
+		displayFailureNotice('Error\nThe following features required to run this game are missing:\n'
+			+ missing.join('\n'));
+		return;
+	}
+
+	form.addEventListener('submit', function (event) {
+		event.preventDefault();
+		if (busy || input.value.length === 0) {
+			return;
+		}
+		showError('');
+		setBusy(true);
+		const typed = input.value;
+		decryptPack(typed).then(function (pack) {
+			input.value = '';
+			startEngine(pack);
+		}, function (err) {
+			setBusy(false);
+			input.value = '';
+			if (err && err.message === 'WRONG') {
+				showError('Wrong password');
+			} else if (err && err.message === 'CRYPTO') {
+				showError('This browser cannot unlock the game (needs HTTPS and WebCrypto).');
+			} else {
+				showError('Could not load the game. Check your connection and try again.');
+			}
+			input.focus();
+		});
+	});
+
+	// Warm the cache with the (generic) engine binary once the password box is used; nothing runs.
+	input.addEventListener('focus', function () {
+		fetch('../pr-96/index.wasm').catch(function () {});
+	}, { once: true });
+}());
+		</script>
+	</body>
+</html>
+
